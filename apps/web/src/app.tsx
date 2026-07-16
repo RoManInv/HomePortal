@@ -1,7 +1,24 @@
 import { type FormEvent, useEffect, useState } from "react";
-import type { Host, InventorySummary } from "@home-portal/contracts";
 
-const emptySummary: InventorySummary = { hosts: 0, domains: 0, addresses: 0, endpoints: 0 };
+interface PhysicalServer {
+  serverName: string;
+  description: string | null;
+  spec: string | null;
+}
+
+interface ServerWithPhysicalServer {
+  serverName: string;
+  physicalServerName: string | null;
+}
+
+interface ServiceEndpointWithIp {
+  serverName: string;
+  serviceName: string;
+  port: number;
+  domain: string | null;
+  npmProxied: boolean | null;
+  ip: string;
+}
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const response = await fetch(path, { credentials: "include", ...options });
@@ -14,17 +31,21 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
 
 export function App() {
   const [authenticated, setAuthenticated] = useState(false);
-  const [summary, setSummary] = useState<InventorySummary>(emptySummary);
-  const [hosts, setHosts] = useState<Host[]>([]);
+  const [physicalServers, setPhysicalServers] = useState<PhysicalServer[]>([]);
+  const [servers, setServers] = useState<ServerWithPhysicalServer[]>([]);
+  const [serviceEndpoints, setServiceEndpoints] = useState<ServiceEndpointWithIp[]>([]);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
 
   async function loadInventory() {
-    const [nextSummary, nextHosts] = await Promise.all([
-      request<InventorySummary>("/api/v1/inventory/summary"),
-      request<Host[]>("/api/v1/inventory/hosts")
+    const [nextPhysicalServers, nextServers, nextServiceEndpoints] = await Promise.all([
+      request<PhysicalServer[]>("/api/v1/inventory/physical-servers"),
+      request<ServerWithPhysicalServer[]>("/api/v1/inventory/servers"),
+      request<ServiceEndpointWithIp[]>("/api/v1/inventory/service-endpoints")
     ]);
-    setSummary(nextSummary);
-    setHosts(nextHosts);
+    setPhysicalServers(nextPhysicalServers);
+    setServers(nextServers);
+    setServiceEndpoints(nextServiceEndpoints);
   }
 
   useEffect(() => {
@@ -48,57 +69,82 @@ export function App() {
     }
   }
 
-  async function addHost(event: FormEvent<HTMLFormElement>) {
+  async function createInventoryRecord(event: FormEvent<HTMLFormElement>, path: string) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     setError("");
+    setNotice("");
     try {
-      await request<Host>("/api/v1/inventory/hosts", {
+      const payload: Record<string, unknown> = Object.fromEntries(form.entries());
+      if ("port" in payload) {
+        payload.port = Number(payload.port);
+      }
+      if ("npmProxied" in payload) {
+        payload.npmProxied = form.get("npmProxied") === "on";
+      }
+      for (const [key, value] of Object.entries(payload)) {
+        if (value === "") {
+          payload[key] = null;
+        }
+      }
+
+      await request(path, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ name: form.get("name"), description: form.get("description") || undefined })
+        body: JSON.stringify(payload)
       });
       event.currentTarget.reset();
       await loadInventory();
+      setNotice("Record created.");
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Unable to add host");
+      setError(cause instanceof Error ? cause.message : "Unable to create record");
     }
   }
 
+  async function signOut() {
+    await request<void>("/api/v1/auth/logout", { method: "POST" });
+    setAuthenticated(false);
+    setNotice("");
+  }
+
   if (!authenticated) {
-    return <main className="sign-in-shell">
-      <section className="sign-in" aria-labelledby="portal-title">
-        <p className="eyebrow">Private network inventory</p>
-        <h1 id="portal-title">Home Portal</h1>
-        <form onSubmit={signIn}>
-          <label>Username<input name="username" autoComplete="username" required /></label>
-          <label>Password<input name="password" type="password" autoComplete="current-password" required /></label>
-          {error && <p className="error" role="alert">{error}</p>}
-          <button type="submit">Sign in</button>
-        </form>
+    return <main className="login-page">
+      <section className="card shadow-sm login-card" aria-labelledby="portal-title">
+        <div className="card-body p-4 p-md-5">
+          <p className="text-uppercase text-secondary small fw-semibold mb-2">Private network inventory</p>
+          <h1 id="portal-title" className="h2 mb-4">Home Portal</h1>
+          <form className="vstack gap-3" onSubmit={signIn}>
+            <label className="form-label mb-0">Username<input className="form-control mt-1" name="username" autoComplete="username" required /></label>
+            <label className="form-label mb-0">Password<input className="form-control mt-1" name="password" type="password" autoComplete="current-password" required /></label>
+            {error && <div className="alert alert-danger mb-0" role="alert">{error}</div>}
+            <button className="btn btn-primary" type="submit">Sign in</button>
+          </form>
+        </div>
       </section>
     </main>;
   }
 
-  return <main className="portal-shell">
-    <header className="topbar"><div><p className="eyebrow">Private network inventory</p><h1>Home Portal</h1></div><span className="status">LAN connected</span></header>
-    <section className="summary" aria-label="Inventory summary">
-      {Object.entries(summary).map(([label, value]) => <div className="metric" key={label}><strong>{value}</strong><span>{label}</span></div>)}
-    </section>
-    <section className="inventory" aria-labelledby="hosts-title">
-      <div className="section-heading"><div><p className="eyebrow">Inventory</p><h2 id="hosts-title">Hosts</h2></div><span>{hosts.length} recorded</span></div>
-      <div className="host-grid">
-        <form className="add-host" onSubmit={addHost}>
-          <h3>Add host</h3>
-          <label>Name<input name="name" placeholder="nas-01" required /></label>
-          <label>Description<textarea name="description" placeholder="Storage server" rows={3} /></label>
-          <button type="submit">Add host</button>
-          {error && <p className="error" role="alert">{error}</p>}
-        </form>
-        <div className="host-list">
-          {hosts.length === 0 ? <p className="empty">No hosts recorded yet.</p> : hosts.map((host) => <article className="host" key={host.id}><h3>{host.name}</h3><p>{host.description || "No description"}</p><time dateTime={host.updatedAt}>Updated {new Date(host.updatedAt).toLocaleDateString()}</time></article>)}
+  return <main>
+    <nav className="navbar navbar-dark bg-dark border-bottom border-secondary-subtle">
+      <div className="container"><span className="navbar-brand mb-0 h1">Home Portal</span><button className="btn btn-outline-light btn-sm" onClick={() => void signOut()} type="button">Sign out</button></div>
+    </nav>
+    <div className="container py-4 py-lg-5">
+      <div className="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4"><div><p className="text-uppercase text-secondary small fw-semibold mb-1">Inventory console</p><h1 className="h2 mb-0">Home infrastructure</h1></div><div className="text-secondary small">{physicalServers.length} physical servers · {servers.length} servers · {serviceEndpoints.length} endpoints</div></div>
+      {error && <div className="alert alert-danger" role="alert">{error}</div>}
+      {notice && <div className="alert alert-success" role="status">{notice}</div>}
+      <div className="row g-4">
+        <div className="col-12 col-xl-7">
+          <section className="card mb-4"><div className="card-header fw-semibold">Physical servers</div><div className="table-responsive"><table className="table table-hover mb-0"><thead><tr><th>Name</th><th>Description</th><th>Specification</th></tr></thead><tbody>{physicalServers.length === 0 ? <tr><td className="text-secondary" colSpan={3}>No physical servers recorded.</td></tr> : physicalServers.map((record) => <tr key={record.serverName}><td className="fw-semibold">{record.serverName}</td><td>{record.description ?? "-"}</td><td>{record.spec ?? "-"}</td></tr>)}</tbody></table></div></section>
+          <section className="card mb-4"><div className="card-header fw-semibold">Servers</div><div className="table-responsive"><table className="table table-hover mb-0"><thead><tr><th>Server</th><th>Physical server</th></tr></thead><tbody>{servers.length === 0 ? <tr><td className="text-secondary" colSpan={2}>No linked servers recorded.</td></tr> : servers.map((record) => <tr key={record.serverName}><td className="fw-semibold">{record.serverName}</td><td>{record.physicalServerName ?? "-"}</td></tr>)}</tbody></table></div></section>
+          <section className="card"><div className="card-header fw-semibold">Service endpoints</div><div className="table-responsive"><table className="table table-hover mb-0"><thead><tr><th>Server</th><th>Service</th><th>Endpoint</th><th>Domain</th><th>Proxy</th></tr></thead><tbody>{serviceEndpoints.length === 0 ? <tr><td className="text-secondary" colSpan={5}>No service endpoints recorded.</td></tr> : serviceEndpoints.map((record) => <tr key={`${record.serverName}-${record.serviceName}-${record.port}`}><td>{record.serverName}<div className="small text-secondary">{record.ip}</div></td><td>{record.serviceName}</td><td>{record.port}</td><td>{record.domain ?? "-"}</td><td>{record.npmProxied ? "Yes" : "No"}</td></tr>)}</tbody></table></div></section>
+        </div>
+        <div className="col-12 col-xl-5">
+          <section className="card mb-4"><div className="card-header fw-semibold">Add physical server</div><div className="card-body"><form className="row g-3" onSubmit={(event) => void createInventoryRecord(event, "/api/v1/inventory/physical-servers")}><div className="col-12"><label className="form-label">Name<input className="form-control" name="serverName" required /></label></div><div className="col-12"><label className="form-label">Description<input className="form-control" name="description" /></label></div><div className="col-12"><label className="form-label">Specification<input className="form-control" name="spec" /></label></div><div className="col-12"><button className="btn btn-primary" type="submit">Create physical server</button></div></form></div></section>
+          <section className="card mb-4"><div className="card-header fw-semibold">Add server</div><div className="card-body"><form className="row g-3" onSubmit={(event) => void createInventoryRecord(event, "/api/v1/inventory/servers")}><div className="col-md-6"><label className="form-label">Name<input className="form-control" name="serverName" required /></label></div><div className="col-md-6"><label className="form-label">IP address<input className="form-control" name="ip" required /></label></div><div className="col-12"><label className="form-label">Physical server<input className="form-control" name="physicalServerName" list="physical-server-options" /></label><datalist id="physical-server-options">{physicalServers.map((record) => <option key={record.serverName} value={record.serverName} />)}</datalist></div><div className="col-12"><label className="form-label">Description<input className="form-control" name="description" /></label></div><div className="col-12"><button className="btn btn-primary" type="submit">Create server</button></div></form></div></section>
+          <section className="card mb-4"><div className="card-header fw-semibold">Add service</div><div className="card-body"><form className="row g-3" onSubmit={(event) => void createInventoryRecord(event, "/api/v1/inventory/services")}><div className="col-md-6"><label className="form-label">Service ID<input className="form-control" name="serviceId" required /></label></div><div className="col-md-6"><label className="form-label">Name<input className="form-control" name="serviceName" required /></label></div><div className="col-12"><label className="form-label">Description<input className="form-control" name="description" /></label></div><div className="col-12"><button className="btn btn-primary" type="submit">Create service</button></div></form></div></section>
+          <section className="card"><div className="card-header fw-semibold">Add service endpoint</div><div className="card-body"><form className="row g-3" onSubmit={(event) => void createInventoryRecord(event, "/api/v1/inventory/service-endpoints")}><div className="col-md-6"><label className="form-label">Server name<input className="form-control" name="serverName" required /></label></div><div className="col-md-6"><label className="form-label">Service ID<input className="form-control" name="serviceName" required /></label></div><div className="col-md-6"><label className="form-label">Port<input className="form-control" name="port" type="number" min="1" max="65535" required /></label></div><div className="col-md-6"><label className="form-label">Domain<input className="form-control" name="domain" /></label></div><div className="col-12 form-check ms-2"><input className="form-check-input" id="npmProxied" name="npmProxied" type="checkbox" /><label className="form-check-label" htmlFor="npmProxied">NPM proxied</label></div><div className="col-12"><button className="btn btn-primary" type="submit">Create endpoint</button></div></form></div></section>
         </div>
       </div>
-    </section>
+    </div>
   </main>;
 }
