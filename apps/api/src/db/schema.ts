@@ -56,14 +56,21 @@ export const servers = pgTable("server", {
 		onDelete: "cascade",
 		onUpdate: "cascade"
 	}),
-	ip: varchar("ip").notNull()
+	ip: varchar("ip").notNull(),
+	description: varchar("description")
 }, (table) => [
 	unique("server_unique_ip").on(table.ip)
 ]);
 
 export const serviceEndpoints = pgTable("serveon", {
-	serverName: varchar("server_name").notNull(),
-	serviceName: varchar("service_name").notNull(),
+	serverName: varchar("server_name").notNull().references(() => servers.serverName, {
+		onDelete: "cascade",
+		onUpdate: "cascade"
+	}),
+	serviceName: varchar("service_name").notNull().references(() => services.serviceId, {
+		onDelete: "cascade",
+		onUpdate: "cascade"
+	}),
 	port: integer("port").notNull(),
 	domain: varchar("domain"),
 	npmProxied: boolean("npm_proxied")

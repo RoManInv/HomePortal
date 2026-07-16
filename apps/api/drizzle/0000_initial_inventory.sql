@@ -40,9 +40,10 @@ CREATE TABLE public."server" (
 	server_name varchar NOT NULL,
 	physical_server_name varchar NULL,
 	ip varchar NOT NULL,
+	"description" varchar NULL,
 	CONSTRAINT server_pk PRIMARY KEY (server_name),
 	CONSTRAINT server_unique_ip UNIQUE (ip),
-  CONSTRAINT server_physicalserver_fk FOREIGN KEY (physical_server_name) REFERENCES public.physicalserver(server_name) ON DELETE CASCADE ON UPDATE CASCADE
+    CONSTRAINT server_physicalserver_fk FOREIGN KEY (physical_server_name) REFERENCES public.physicalserver(server_name) ON DELETE CASCADE ON UPDATE CASCADE
 );
 
 CREATE TABLE public.serveon (
@@ -53,5 +54,7 @@ CREATE TABLE public.serveon (
 	npm_proxied bool NULL,
 	CONSTRAINT serveon_check CHECK (((port >= 1) AND (port <= 65535))),
 	CONSTRAINT serveon_pk PRIMARY KEY (server_name, service_name, port),
-	CONSTRAINT serveon_unique_domain UNIQUE (domain)
+	CONSTRAINT serveon_unique_domain UNIQUE (domain),
+	CONSTRAINT serveon_server_fk FOREIGN KEY (server_name) REFERENCES public."server"(server_name) ON DELETE CASCADE ON UPDATE CASCADE,
+	CONSTRAINT serveon_service_fk FOREIGN KEY (service_name) REFERENCES public.service(serviceid) ON DELETE CASCADE ON UPDATE CASCADE
 );

@@ -3,7 +3,6 @@ import cookie from "@fastify/cookie";
 import cors from "@fastify/cors";
 import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
-import { createHostSchema } from "@home-portal/contracts";
 import { config } from "./config.js";
 import { registerAuthRoutes, requireAuthenticated } from "./modules/auth/routes.js";
 import { PostgresInventoryRepository } from "./modules/inventory/postgres-repository.js";
@@ -19,17 +18,32 @@ await registerAuthRoutes(app);
 
 app.get("/health", async () => ({ status: "ok" }));
 
-app.get("/api/v1/inventory/summary", { preHandler: requireAuthenticated }, async () => {
-  return inventory.getSummary();
+app.get("/api/v1/inventory/physical-servers", { preHandler: requireAuthenticated }, async () => {
+  return inventory.listPhysicalServers();
 });
 
-app.get("/api/v1/inventory/hosts", { preHandler: requireAuthenticated }, async () => {
-  return inventory.listHosts();
+app.get("/api/v1/inventory/servers", { preHandler: requireAuthenticated }, async () => {
+  return inventory.listServersWithPhysicalServers();
 });
 
-app.post("/api/v1/inventory/hosts", { preHandler: requireAuthenticated }, async (request, reply) => {
-  const host = await inventory.createHost(createHostSchema.parse(request.body));
-  return reply.code(201).send(host);
+app.get("/api/v1/inventory/service-endpoints", { preHandler: requireAuthenticated }, async () => {
+  return inventory.listServiceEndpointsWithIps();
+});
+
+app.post("/api/v1/inventory/physical-servers", { preHandler: requireAuthenticated }, async (request, reply) => {
+  return reply.code(201).send(await inventory.createPhysicalServer(request.body));
+});
+
+app.post("/api/v1/inventory/servers", { preHandler: requireAuthenticated }, async (request, reply) => {
+  return reply.code(201).send(await inventory.createServer(request.body));
+});
+
+app.post("/api/v1/inventory/services", { preHandler: requireAuthenticated }, async (request, reply) => {
+  return reply.code(201).send(await inventory.createService(request.body));
+});
+
+app.post("/api/v1/inventory/service-endpoints", { preHandler: requireAuthenticated }, async (request, reply) => {
+  return reply.code(201).send(await inventory.createServiceEndpoints(request.body));
 });
 
 const close = async () => {

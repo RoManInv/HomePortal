@@ -1,3 +1,4 @@
+import { eq } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { physicalServers, servers, serviceEndpoints, services } from "../../db/schema.js";
 import type {
@@ -9,7 +10,9 @@ import type {
   PhysicalServer,
   Server,
   ServiceEndpoints,
-  Service
+  Service,
+  ServiceEndpointWithIp,
+  ServerWithPhysicalServer
 } from "./repository.js";
 
 export class PostgresInventoryRepository implements InventoryRepository {
@@ -33,7 +36,8 @@ export class PostgresInventoryRepository implements InventoryRepository {
     const [server] = await this.database.insert(servers).values({
       serverName: input.serverName,
       physicalServerName: input.physicalServerName ?? null,
-      ip: input.ip
+      ip: input.ip,
+      description: input.description ?? null
     }).returning();
 
     if (!server) {
@@ -71,5 +75,34 @@ export class PostgresInventoryRepository implements InventoryRepository {
     }
 
     return service;
+  }
+
+  async listServiceEndpointsWithIps(): Promise<ServiceEndpointWithIp[]> {
+    return this.database
+      .select({
+        serverName: serviceEndpoints.serverName,
+        serviceName: serviceEndpoints.serviceName,
+        port: serviceEndpoints.port,
+        domain: serviceEndpoints.domain,
+        npmProxied: serviceEndpoints.npmProxied,
+        ip: servers.ip
+      })
+      .from(serviceEndpoints)
+      .innerJoin(services, eq(serviceEndpoints.serviceName, services.serviceId))
+      .innerJoin(servers, eq(serviceEndpoints.serverName, servers.serverName));
+  }
+
+  async listServersWithPhysicalServers(): Promise<ServerWithPhysicalServer[]> {
+    return this.database
+      .select({
+        serverName: servers.serverName,
+        physicalServerName: servers.physicalServerName
+      })
+      .from(servers)
+      .innerJoin(physicalServers, eq(servers.physicalServerName, physicalServers.serverName));
+  }
+
+  async listPhysicalServers(): Promise<PhysicalServer[]> {
+    return this.database.select().from(physicalServers);
   }
 }
