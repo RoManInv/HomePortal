@@ -25,8 +25,8 @@ CREATE TABLE public.privgrant (
 	grant_by varchar,
 	CONSTRAINT privgrant_pk PRIMARY KEY (username, priv),
 	CONSTRAINT privgrant_grantby_fk FOREIGN KEY (grant_by) REFERENCES public."user"(username) ON DELETE SET NULL ON UPDATE CASCADE,
-  CONSTRAINT privgrant_priv_fk FOREIGN KEY (priv) REFERENCES public.priv(priv) ON DELETE CASCADE ON UPDATE CASCADE,
-  CONSTRAINT privgrant_user_fk FOREIGN KEY (username) REFERENCES public."user"(username) ON DELETE CASCADE ON UPDATE CASCADE
+    CONSTRAINT privgrant_priv_fk FOREIGN KEY (priv) REFERENCES public.priv(priv) ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT privgrant_user_fk FOREIGN KEY (username) REFERENCES public."user"(username) ON DELETE CASCADE ON UPDATE CASCADE
 );
 
 CREATE TABLE public.physicalserver (

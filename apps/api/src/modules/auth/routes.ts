@@ -1,30 +1,73 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import argon2 from "argon2";
+import { eq } from "drizzle-orm";
+import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { loginSchema } from "@home-portal/contracts";
 import { config } from "../../config.js";
+import { privilegeGrants, users } from "../../db/schema.js";
 
 const sessionCookie = "home_portal_session";
+type Privilege = "READ" | "WRITE" | "DELETE";
 
-export async function requireAuthenticated(request: FastifyRequest) {
-  const session = request.cookies[sessionCookie];
-  if (!session || !request.unsignCookie(session).valid || request.unsignCookie(session).value !== config.ADMIN_USERNAME) {
-    const error = new Error("Authentication required");
-    Object.assign(error, { statusCode: 401 });
-    throw error;
-  }
+interface AuthenticatedUser {
+  privileges: Set<string>;
 }
 
-export async function registerAuthRoutes(app: FastifyInstance) {
+function unauthorizedError() {
+  return Object.assign(new Error("Authentication required"), { statusCode: 401 });
+}
+
+function forbiddenError(requiredPrivilege: Privilege) {
+  return Object.assign(new Error(`${requiredPrivilege} privilege required`), { statusCode: 403 });
+}
+
+async function findUserWithPrivileges(database: NodePgDatabase, username: string) {
+  return database
+    .select({
+      password: users.password,
+      privilege: privilegeGrants.privilege
+    })
+    .from(users)
+    .innerJoin(privilegeGrants, eq(users.username, privilegeGrants.username))
+    .where(eq(privilegeGrants.username, username));
+}
+
+async function authenticateRequest(database: NodePgDatabase, request: FastifyRequest): Promise<AuthenticatedUser> {
+  const session = request.cookies[sessionCookie];
+  const unsignedSession = session ? request.unsignCookie(session) : undefined;
+  if (!unsignedSession?.valid || !unsignedSession.value) {
+    throw unauthorizedError();
+  }
+
+  const userRecords = await findUserWithPrivileges(database, unsignedSession.value);
+  if (userRecords.length === 0) {
+    throw unauthorizedError();
+  }
+
+  return { privileges: new Set(userRecords.map((record) => record.privilege)) };
+}
+
+export function requirePrivilege(database: NodePgDatabase, requiredPrivilege: Privilege) {
+  return async (request: FastifyRequest) => {
+    const user = await authenticateRequest(database, request);
+    if (!user.privileges.has(requiredPrivilege)) {
+      throw forbiddenError(requiredPrivilege);
+    }
+  };
+}
+
+export async function registerAuthRoutes(app: FastifyInstance, database: NodePgDatabase) {
   app.post("/api/v1/auth/login", async (request, reply) => {
     const credentials = loginSchema.parse(request.body);
-    const valid = credentials.username === config.ADMIN_USERNAME
-      && await argon2.verify(config.ADMIN_PASSWORD_HASH, credentials.password);
+    const userRecords = await findUserWithPrivileges(database, credentials.username);
+    const passwordHash = userRecords[0]?.password;
+    const valid = passwordHash !== undefined && await argon2.verify(passwordHash, credentials.password);
 
     if (!valid) {
       return reply.code(401).send({ message: "Invalid credentials" });
     }
 
-    reply.setCookie(sessionCookie, config.ADMIN_USERNAME, {
+    reply.setCookie(sessionCookie, credentials.username, {
       httpOnly: true,
       path: "/",
       sameSite: "strict",
