@@ -20,6 +20,19 @@ interface ServiceEndpointWithIp {
   ip: string;
 }
 
+const collapsedRowCount = 3;
+const collapsedSpecificationLineCount = 2;
+
+function specificationLines(specification: string) {
+  return specification
+    .split(";")
+    .flatMap((section) => section.split("//").map((text, index) => ({
+      indentation: index === 0 ? 0 : 1,
+      text: text.trim()
+    })))
+    .filter((line) => line.text.length > 0);
+}
+
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const response = await fetch(path, { credentials: "include", ...options });
   if (!response.ok) {
@@ -36,6 +49,10 @@ export function App() {
   const [serviceEndpoints, setServiceEndpoints] = useState<ServiceEndpointWithIp[]>([]);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [physicalServersExpanded, setPhysicalServersExpanded] = useState(false);
+  const [serversExpanded, setServersExpanded] = useState(false);
+  const [serviceEndpointsExpanded, setServiceEndpointsExpanded] = useState(false);
+  const [expandedSpecifications, setExpandedSpecifications] = useState<Record<string, boolean>>({});
 
   async function loadInventory() {
     const [nextPhysicalServers, nextServers, nextServiceEndpoints] = await Promise.all([
@@ -71,7 +88,8 @@ export function App() {
 
   async function createInventoryRecord(event: FormEvent<HTMLFormElement>, path: string) {
     event.preventDefault();
-    const form = new FormData(event.currentTarget);
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
     setError("");
     setNotice("");
     try {
@@ -93,7 +111,7 @@ export function App() {
         headers: { "content-type": "application/json" },
         body: JSON.stringify(payload)
       });
-      event.currentTarget.reset();
+      formElement.reset();
       await loadInventory();
       setNotice("Record created.");
     } catch (cause) {
@@ -134,9 +152,9 @@ export function App() {
       {notice && <div className="alert alert-success" role="status">{notice}</div>}
       <div className="row g-4">
         <div className="col-12 col-xl-7">
-          <section className="card mb-4"><div className="card-header fw-semibold">Physical servers</div><div className="table-responsive"><table className="table table-hover mb-0"><thead><tr><th>Name</th><th>Description</th><th>Specification</th></tr></thead><tbody>{physicalServers.length === 0 ? <tr><td className="text-secondary" colSpan={3}>No physical servers recorded.</td></tr> : physicalServers.map((record) => <tr key={record.serverName}><td className="fw-semibold">{record.serverName}</td><td>{record.description ?? "-"}</td><td>{record.spec ?? "-"}</td></tr>)}</tbody></table></div></section>
-          <section className="card mb-4"><div className="card-header fw-semibold">Servers</div><div className="table-responsive"><table className="table table-hover mb-0"><thead><tr><th>Server</th><th>Physical server</th></tr></thead><tbody>{servers.length === 0 ? <tr><td className="text-secondary" colSpan={2}>No linked servers recorded.</td></tr> : servers.map((record) => <tr key={record.serverName}><td className="fw-semibold">{record.serverName}</td><td>{record.physicalServerName ?? "-"}</td></tr>)}</tbody></table></div></section>
-          <section className="card"><div className="card-header fw-semibold">Service endpoints</div><div className="table-responsive"><table className="table table-hover mb-0"><thead><tr><th>Server</th><th>Service</th><th>Endpoint</th><th>Domain</th><th>Proxy</th></tr></thead><tbody>{serviceEndpoints.length === 0 ? <tr><td className="text-secondary" colSpan={5}>No service endpoints recorded.</td></tr> : serviceEndpoints.map((record) => <tr key={`${record.serverName}-${record.serviceName}-${record.port}`}><td>{record.serverName}<div className="small text-secondary">{record.ip}</div></td><td>{record.serviceName}</td><td>{record.port}</td><td>{record.domain ?? "-"}</td><td>{record.npmProxied ? "Yes" : "No"}</td></tr>)}</tbody></table></div></section>
+          <section className="card mb-4"><div className="card-header fw-semibold">Physical servers</div><div className="table-responsive"><table className="table table-hover mb-0"><thead><tr><th>Name</th><th>Description</th><th>Specification</th></tr></thead><tbody>{physicalServers.length === 0 ? <tr><td className="text-secondary" colSpan={3}>No physical servers recorded.</td></tr> : physicalServers.slice(0, physicalServersExpanded ? undefined : collapsedRowCount).map((record) => { const lines = record.spec ? specificationLines(record.spec) : []; const expanded = expandedSpecifications[record.serverName] ?? false; const visibleLines = expanded ? lines : lines.slice(0, collapsedSpecificationLineCount); return <tr key={record.serverName}><td className="fw-semibold">{record.serverName}</td><td>{record.description ?? "-"}</td><td>{lines.length === 0 ? "-" : <><div className="specification-lines">{visibleLines.map((line, index) => <span className="d-block" key={`${record.serverName}-${index}`} style={{ paddingInlineStart: `${line.indentation * 4}ch` }}>{line.text}</span>)}</div>{lines.length > collapsedSpecificationLineCount && <button aria-expanded={expanded} aria-label={expanded ? "Collapse specification" : "Expand specification"} className="btn btn-sm btn-outline-secondary specification-toggle" onClick={() => setExpandedSpecifications((current) => ({ ...current, [record.serverName]: !expanded }))} title={expanded ? "Collapse specification" : "Expand specification"} type="button">{expanded ? "∧" : "∨"}</button>}</>}</td></tr>; })}</tbody></table></div>{physicalServers.length > collapsedRowCount && <div className="card-footer bg-white"><button className="btn btn-sm btn-outline-secondary" onClick={() => setPhysicalServersExpanded((expanded) => !expanded)} type="button">{physicalServersExpanded ? "Collapse table" : `Show all ${physicalServers.length} entries`}</button></div>}</section>
+          <section className="card mb-4"><div className="card-header fw-semibold">Servers</div><div className="table-responsive"><table className="table table-hover mb-0"><thead><tr><th>Server</th><th>Physical server</th></tr></thead><tbody>{servers.length === 0 ? <tr><td className="text-secondary" colSpan={2}>No linked servers recorded.</td></tr> : servers.slice(0, serversExpanded ? undefined : collapsedRowCount).map((record) => <tr key={record.serverName}><td className="fw-semibold">{record.serverName}</td><td>{record.physicalServerName ?? "-"}</td></tr>)}</tbody></table></div>{servers.length > collapsedRowCount && <div className="card-footer bg-white"><button className="btn btn-sm btn-outline-secondary" onClick={() => setServersExpanded((expanded) => !expanded)} type="button">{serversExpanded ? "Collapse table" : `Show all ${servers.length} entries`}</button></div>}</section>
+          <section className="card"><div className="card-header fw-semibold">Service endpoints</div><div className="table-responsive"><table className="table table-hover mb-0"><thead><tr><th>Service</th><th>Server</th><th>Endpoint</th><th>Domain</th><th>Proxy</th></tr></thead><tbody>{serviceEndpoints.length === 0 ? <tr><td className="text-secondary" colSpan={5}>No service endpoints recorded.</td></tr> : serviceEndpoints.slice(0, serviceEndpointsExpanded ? undefined : collapsedRowCount).map((record) => <tr key={`${record.serverName}-${record.serviceName}-${record.port}`}><td>{record.serviceName}</td><td>{record.serverName}<div className="small text-secondary">{record.ip}</div></td><td>{record.port}</td><td>{record.domain ?? "-"}</td><td>{record.npmProxied ? "Yes" : "No"}</td></tr>)}</tbody></table></div>{serviceEndpoints.length > collapsedRowCount && <div className="card-footer bg-white"><button className="btn btn-sm btn-outline-secondary" onClick={() => setServiceEndpointsExpanded((expanded) => !expanded)} type="button">{serviceEndpointsExpanded ? "Collapse table" : `Show all ${serviceEndpoints.length} entries`}</button></div>}</section>
         </div>
         <div className="col-12 col-xl-5">
           <section className="card mb-4"><div className="card-header fw-semibold">Add physical server</div><div className="card-body"><form className="row g-3" onSubmit={(event) => void createInventoryRecord(event, "/api/v1/inventory/physical-servers")}><div className="col-12"><label className="form-label">Name<input className="form-control" name="serverName" required /></label></div><div className="col-12"><label className="form-label">Description<input className="form-control" name="description" /></label></div><div className="col-12"><label className="form-label">Specification<input className="form-control" name="spec" /></label></div><div className="col-12"><button className="btn btn-primary" type="submit">Create physical server</button></div></form></div></section>
