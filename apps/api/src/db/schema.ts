@@ -73,7 +73,8 @@ export const serviceEndpoints = pgTable("serveon", {
 	}),
 	port: integer("port").notNull(),
 	domain: varchar("domain"),
-	npmProxied: boolean("npm_proxied")
+	npmProxied: boolean("npm_proxied"),
+	ipAddress: varchar("ipaddr").notNull()
 }, (table) => [
 	primaryKey({ columns: [table.serverName, table.serviceName, table.port], name: "serveon_pk" }),
 	unique("serveon_unique_domain").on(table.domain),

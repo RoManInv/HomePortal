@@ -7,3 +7,4 @@ body { min-width: 320px; background: #eef2f5; }
 .table > :not(caption) > * > * { vertical-align: middle; }
 .specification-lines { line-height: 1.45; white-space: pre-wrap; }
 .specification-toggle { display: block; width: 100%; min-height: 0; margin-top: .25rem; padding: .05rem .35rem; font-size: .8rem; line-height: 1; }
+.table-actions { min-width: 9.5rem; white-space: nowrap; }

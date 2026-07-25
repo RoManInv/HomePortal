@@ -31,6 +31,10 @@ app.get("/api/v1/inventory/service-endpoints", { preHandler: requirePrivilege(da
   return inventory.listServiceEndpointsWithIps();
 });
 
+app.get("/api/v1/inventory/services", { preHandler: requirePrivilege(database, "READ") }, async () => {
+  return inventory.listServices();
+});
+
 app.post("/api/v1/inventory/physical-servers", { preHandler: requirePrivilege(database, "WRITE") }, async (request, reply) => {
   return reply.code(201).send(await inventory.createPhysicalServer(request.body));
 });
@@ -45,6 +49,48 @@ app.post("/api/v1/inventory/services", { preHandler: requirePrivilege(database, 
 
 app.post("/api/v1/inventory/service-endpoints", { preHandler: requirePrivilege(database, "WRITE") }, async (request, reply) => {
   return reply.code(201).send(await inventory.createServiceEndpoints(request.body));
+});
+
+app.put("/api/v1/inventory/service-endpoints/:serverName/:serviceName/:port", { preHandler: requirePrivilege(database, "WRITE") }, async (request) => {
+  return inventory.updateServiceEndpoints(request.params, request.body);
+});
+
+app.delete("/api/v1/inventory/service-endpoints/:serverName/:serviceName/:port", { preHandler: requirePrivilege(database, "DELETE") }, async (request, reply) => {
+  await inventory.deleteServiceEndpoints(request.params, request.body);
+  return reply.code(204).send();
+});
+
+app.put("/api/v1/inventory/physical-servers/:serverName", { preHandler: requirePrivilege(database, "WRITE") }, async (request) => {
+  const { serverName } = request.params as { serverName: string };
+  return inventory.updatePhysicalServer(serverName, request.body);
+});
+
+app.delete("/api/v1/inventory/physical-servers/:serverName", { preHandler: requirePrivilege(database, "DELETE") }, async (request, reply) => {
+  const { serverName } = request.params as { serverName: string };
+  await inventory.deletePhysicalServer(serverName, request.body);
+  return reply.code(204).send();
+});
+
+app.put("/api/v1/inventory/servers/:serverName", { preHandler: requirePrivilege(database, "WRITE") }, async (request) => {
+  const { serverName } = request.params as { serverName: string };
+  return inventory.updateServer(serverName, request.body);
+});
+
+app.delete("/api/v1/inventory/servers/:serverName", { preHandler: requirePrivilege(database, "DELETE") }, async (request, reply) => {
+  const { serverName } = request.params as { serverName: string };
+  await inventory.deleteServer(serverName, request.body);
+  return reply.code(204).send();
+});
+
+app.put("/api/v1/inventory/services/:serviceId", { preHandler: requirePrivilege(database, "WRITE") }, async (request) => {
+  const { serviceId } = request.params as { serviceId: string };
+  return inventory.updateService(serviceId, request.body);
+});
+
+app.delete("/api/v1/inventory/services/:serviceId", { preHandler: requirePrivilege(database, "DELETE") }, async (request, reply) => {
+  const { serviceId } = request.params as { serviceId: string };
+  await inventory.deleteService(serviceId, request.body);
+  return reply.code(204).send();
 });
 
 const close = async () => {
